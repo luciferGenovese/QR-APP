@@ -53,6 +53,7 @@ import com.google.accompanist.permissions.rememberPermissionState
 
 @Composable
 fun SettingsScreen(onNavigate: (String) -> Unit) {
+    val context = LocalContext.current
     Column(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
             .verticalScroll(androidx.compose.foundation.rememberScrollState())
@@ -72,6 +73,13 @@ fun SettingsScreen(onNavigate: (String) -> Unit) {
         SettingsGroup(stringResource(R.string.settings_app)) {
             SettingsMenuItem(Icons.Outlined.Delete, stringResource(R.string.set_clear_data), { onNavigate("settings/data") })
             SettingsMenuItem(Icons.Outlined.Info, stringResource(R.string.set_about), { onNavigate("settings/about") })
+            SettingsMenuItem(Icons.Outlined.Language, "Instagram · @qr_oficial") {
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.instagram.com/qr_oficial")))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    Toast.makeText(context, context.getString(R.string.toast_cannot_open_link), Toast.LENGTH_SHORT).show()
+                }
+            }
         }
         Spacer(Modifier.height(4.dp))
     }
@@ -306,7 +314,6 @@ fun ScanSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
 @Composable
 fun AutoActionsSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val autoCopyClipboard by viewModel.autoCopyClipboard.collectAsState()
-    val autoOpenLinks by viewModel.autoOpenLinks.collectAsState()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -321,7 +328,6 @@ fun AutoActionsSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
             SettingsToggleRow(title = stringResource(R.string.set_auto_copy_clipboard), description = stringResource(R.string.set_auto_copy_clipboard_desc), checked = autoCopyClipboard, onCheckedChange = { viewModel.setAutoCopyClipboard(it) })
-            SettingsToggleRow(title = stringResource(R.string.set_auto_open_links), description = stringResource(R.string.set_auto_open_links_desc), checked = autoOpenLinks, onCheckedChange = { viewModel.setAutoOpenLinks(it) })
         }
     }
 }

@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,10 +53,11 @@ fun HomeScreen(
             Text(stringResource(R.string.home_heading), style = MaterialTheme.typography.headlineLarge)
         }
         item {
+            val scanColors = MaterialTheme.colorScheme
             Card(
                 onClick = onNavigateToScan,
                 shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF173D2F), contentColor = Color.White)
+                colors = CardDefaults.cardColors(containerColor = scanColors.primary, contentColor = scanColors.onPrimary)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -69,15 +69,15 @@ fun HomeScreen(
                         Text(
                             stringResource(R.string.home_scan_hint),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFFCCE4D6),
+                            color = scanColors.onPrimary,
                             modifier = Modifier.padding(top = 8.dp, bottom = 20.dp)
                         )
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = Color(0xFFA7F3CB))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = scanColors.onPrimary)
                     }
-                    Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFFB7F4D2)) {
+                    Surface(shape = RoundedCornerShape(20.dp), color = scanColors.onPrimary, contentColor = scanColors.primary) {
                         Icon(
                             Icons.Default.QrCodeScanner, contentDescription = null,
-                            tint = Color(0xFF173D2F), modifier = Modifier.padding(16.dp).size(40.dp)
+                            tint = scanColors.primary, modifier = Modifier.padding(16.dp).size(40.dp)
                         )
                     }
                 }

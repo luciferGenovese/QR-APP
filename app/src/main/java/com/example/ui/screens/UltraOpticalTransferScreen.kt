@@ -24,12 +24,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -76,7 +81,8 @@ private fun MonoSenderView() {
     var playing by remember { mutableStateOf(false) }
     var frame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var frameNumber by remember { mutableIntStateOf(0) }
-    var interval by remember { mutableIntStateOf(250) }
+    var interval by remember { mutableIntStateOf(500) }
+    var nextFragment by remember(sender) { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
@@ -116,21 +122,19 @@ private fun MonoSenderView() {
     LaunchedEffect(sender, playing, interval) {
         val active = sender ?: return@LaunchedEffect
         if (!playing) return@LaunchedEffect
-        var index = 0
         var tick = 0
         try {
             while (isActive) {
                 val isMetadata = tick % 8 == 0
+                val index = nextFragment
                 val packet = withContext(Dispatchers.IO) {
                     if (isMetadata) active.metadataPacket() else active.dataPacket(index)
                 }
                 frame = withContext(Dispatchers.Default) { renderMonoTransferQr(packet) }
-                if (!isMetadata) {
-                    frameNumber = index + 1
-                    index = (index + 1) % active.info.totalChunks
-                }
+                frameNumber = if (isMetadata) 0 else index + 1
+                delay(if (isMetadata) maxOf(900L, interval.toLong()) else interval.toLong())
+                if (!isMetadata) nextFragment = (index + 1) % active.info.totalChunks
                 tick++
-                delay(interval.toLong())
             }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
@@ -161,26 +165,66 @@ private fun MonoSenderView() {
                 Text("${active.info.size} bytes · ${active.info.totalChunks} fragmentos", style = MaterialTheme.typography.bodyMedium)
             }
             val activeFrame = frame
-            if (activeFrame != null) {
+            if (activeFrame != null && !playing) {
                 Image(
                     activeFrame.asImageBitmap(), contentDescription = "Código de transferencia",
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).aspectRatio(1f).background(Color.White)
+                    modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f).background(Color.White),
+                    filterQuality = FilterQuality.None
                 )
-                Text("Fragmento $frameNumber de ${active.info.totalChunks}", style = MaterialTheme.typography.bodyMedium)
+                Text(if (frameNumber == 0) "Identificando archivo…" else "Fragmento $frameNumber de ${active.info.totalChunks}", style = MaterialTheme.typography.bodyMedium)
             }
             Button(onClick = { playing = !playing }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (playing) "Pausar" else if (frame == null) "Comenzar transmisión" else "Continuar")
             }
             Text("Velocidad", fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(500 to "Lenta", 250 to "Normal", 125 to "Rápida").forEach { (ms, label) ->
+                listOf(750 to "Lenta", 500 to "Normal", 300 to "Rápida").forEach { (ms, label) ->
                     FilterChip(selected = interval == ms, onClick = { interval = ms }, label = { Text(label) })
                 }
             }
             Text(
-                "En el otro teléfono, abre Recibir y apunta a esta pantalla. Mantén ambos dispositivos encendidos hasta completar la transferencia.",
+                "Actualiza QR OFICIAL en los dos teléfonos. En el receptor, abre Recibir y encuadra el QR sin cortar el borde blanco. Si cuesta leerlo, prueba la velocidad Lenta.",
                 style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center
             )
+        }
+    }
+    val active = sender
+    if (playing && active != null) {
+        Dialog(onDismissRequest = { playing = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            val view = LocalView.current
+            DisposableEffect(view) {
+                val window = (view.parent as? DialogWindowProvider)?.window
+                val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                window?.addFlags(flag)
+                onDispose { window?.clearFlags(flag) }
+            }
+            Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
+                Column(
+                    modifier = Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        val qr = frame
+                        if (qr == null) {
+                            CircularProgressIndicator()
+                        } else {
+                            Image(
+                                qr.asImageBitmap(), contentDescription = "Código de transferencia",
+                                modifier = Modifier.size(minOf(maxWidth, maxHeight)),
+                                filterQuality = FilterQuality.None
+                            )
+                        }
+                    }
+                    Text(
+                        if (frameNumber == 0) "Identificando archivo…" else "Fragmento $frameNumber de ${active.info.totalChunks}",
+                        color = Color.Black,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Button(onClick = { playing = false }, modifier = Modifier.padding(8.dp)) {
+                        Text("Pausar")
+                    }
+                }
+            }
         }
     }
 }
@@ -244,7 +288,7 @@ private fun MonoReceiverView() {
             Text("Permite el acceso a la cámara para recibir el archivo.")
             Button(onClick = { permission.launchPermissionRequest() }) { Text("Permitir cámara") }
         } else {
-            Text("Apunta la cámara al QR del teléfono emisor.", style = MaterialTheme.typography.bodyLarge)
+            Text("Apunta al QR completo del otro teléfono. Ambos deben tener QR OFICIAL actualizado.", style = MaterialTheme.typography.bodyLarge)
             TransferCamera(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 lifecycle = lifecycle,
@@ -331,7 +375,11 @@ private fun TransferCamera(
                                 val input = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                                 scanner.process(input)
                                     .addOnSuccessListener { codes ->
-                                        if (!disposed && latestEnabled) codes.firstOrNull()?.rawValue?.let(latestOnPacket)
+                                        if (!disposed && latestEnabled) {
+                                            codes.firstNotNullOfOrNull { code ->
+                                                code.rawValue?.takeIf { it.startsWith("$MONO_TRANSFER_PREFIX:") }
+                                            }?.let(latestOnPacket)
+                                        }
                                     }
                                     .addOnCompleteListener { imageProxy.close() }
                             }

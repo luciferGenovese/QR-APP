@@ -114,7 +114,159 @@ object TemplateRenderer {
         TemplateTextElement("footer", 512f, footerY, 780f, 40f, "", 22f)
     )
 
+    private fun christmasTemplate(
+        id: String, name: String, accent: String, background: String, title: String,
+        subtitle: String, dark: Boolean = false, ink: String = "#263041"
+    ) = TemplateItemDef(
+        id = id,
+        name = name,
+        category = "Navidad",
+        vectorResId = R.drawable.template_frame_minimal,
+        primaryColor = Color.parseColor(accent),
+        cardColor = Color.parseColor(background),
+        defaultText = title,
+        defaultSubtext = subtitle,
+        defaultHeaderAccent = "EDICIÓN NAVIDEÑA",
+        defaultTextColor = Color.parseColor(ink),
+        defaultSubtextColor = Color.parseColor(ink),
+        isDarkTheme = dark,
+        background = TemplateBackground(type = "artwork", color = background),
+        qrArea = TemplateQrArea(x = 192f, y = 348f, width = 640f, height = 640f, radius = 20f),
+        elements = standardElements(title, subtitle, headerY = 155f, titleY = 238f, subtextY = 1116f)
+    )
+
+    private fun drawChristmasBackground(canvas: Canvas, id: String, sx: Float, sy: Float) {
+        val saved = canvas.save()
+        canvas.scale(sx, sy)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        fun fill(hex: String) { paint.color = Color.parseColor(hex); paint.style = Paint.Style.FILL }
+        fun line(x: Float, y: Float, endX: Float, endY: Float, hex: String, width: Float = 4f) {
+            fill(hex); paint.strokeWidth = width; paint.strokeCap = Paint.Cap.ROUND
+            canvas.drawLine(x, y, endX, endY, paint)
+        }
+        fun dot(x: Float, y: Float, r: Float, hex: String) { fill(hex); canvas.drawCircle(x, y, r, paint) }
+        fun rect(x: Float, y: Float, right: Float, bottom: Float, hex: String) {
+            fill(hex); canvas.drawRect(x, y, right, bottom, paint)
+        }
+        fun border(hex: String, inset: Float, width: Float, radius: Float) {
+            fill(hex); paint.style = Paint.Style.STROKE; paint.strokeWidth = width
+            canvas.drawRoundRect(inset, inset, 1024f - inset, 1280f - inset, radius, radius, paint)
+            paint.style = Paint.Style.FILL
+        }
+        fun star(x: Float, y: Float, r: Float, hex: String) {
+            fill(hex)
+            val p = Path().apply {
+                moveTo(x, y - r); lineTo(x + r * 0.27f, y - r * 0.27f)
+                lineTo(x + r, y); lineTo(x + r * 0.27f, y + r * 0.27f)
+                lineTo(x, y + r); lineTo(x - r * 0.27f, y + r * 0.27f)
+                lineTo(x - r, y); lineTo(x - r * 0.27f, y - r * 0.27f); close()
+            }
+            canvas.drawPath(p, paint)
+        }
+        fun tree(x: Float, y: Float, scale: Float, hex: String) {
+            fill(hex)
+            val p = Path().apply {
+                moveTo(x, y); lineTo(x + 24f * scale, y + 37f * scale)
+                lineTo(x + 14f * scale, y + 37f * scale); lineTo(x + 33f * scale, y + 63f * scale)
+                lineTo(x + 6f * scale, y + 63f * scale); lineTo(x + 6f * scale, y + 73f * scale)
+                lineTo(x - 6f * scale, y + 73f * scale); lineTo(x - 6f * scale, y + 63f * scale)
+                lineTo(x - 33f * scale, y + 63f * scale); lineTo(x - 14f * scale, y + 37f * scale)
+                lineTo(x - 24f * scale, y + 37f * scale); close()
+            }
+            canvas.drawPath(p, paint)
+        }
+        fun snow(x: Float, y: Float, r: Float, hex: String) {
+            canvas.save()
+            canvas.translate(x, y)
+            repeat(6) {
+                line(0f, 0f, 0f, -r, hex, 3f)
+                line(0f, -r * 0.58f, -r * 0.22f, -r * 0.8f, hex, 3f)
+                line(0f, -r * 0.58f, r * 0.22f, -r * 0.8f, hex, 3f)
+                canvas.rotate(60f)
+            }
+            canvas.restore()
+        }
+        try {
+            when (id) {
+                "navidad_noche" -> {
+                    canvas.drawColor(Color.parseColor("#0C1B36"))
+                    border("#DBB968", 34f, 3f, 36f)
+                    border("#755D3E", 47f, 1f, 28f)
+                    star(512f, 86f, 28f, "#F8D992")
+                    repeat(12) { i ->
+                        val y = 320f + 63f * i
+                        star(92f + (i % 2) * 31f, y, if (i % 3 == 0) 17f else 7f, "#E7BE71")
+                        star(932f - (i % 2) * 31f, y + 23f, if (i % 3 == 1) 17f else 7f, "#E7BE71")
+                    }
+                    star(512f, 1200f, 17f, "#F8D992")
+                    line(390f, 1200f, 474f, 1200f, "#B58C54", 2f)
+                    line(550f, 1200f, 634f, 1200f, "#B58C54", 2f)
+                }
+                "navidad_regalo" -> {
+                    canvas.drawColor(Color.parseColor("#811F36"))
+                    rect(57f, 0f, 119f, 1280f, "#AF364D")
+                    rect(905f, 0f, 967f, 1280f, "#AF364D")
+                    border("#F5D795", 33f, 3f, 22f)
+                    fill("#F5D795")
+                    canvas.drawOval(425f, 48f, 511f, 106f, paint)
+                    canvas.drawOval(513f, 48f, 599f, 106f, paint)
+                    rect(504f, 70f, 520f, 111f, "#FFF3D2")
+                    line(510f, 94f, 473f, 126f, "#F5D795", 9f)
+                    line(514f, 94f, 551f, 126f, "#F5D795", 9f)
+                    repeat(5) { i ->
+                        dot(89f, 347f + 146f * i, 9f, "#F5D795")
+                        dot(935f, 347f + 146f * i, 9f, "#F5D795")
+                    }
+                }
+                "navidad_pino" -> {
+                    canvas.drawColor(Color.parseColor("#0D342A"))
+                    border("#91BCA4", 31f, 2f, 40f)
+                    tree(512f, 42f, 1f, "#C2E0BF")
+                    repeat(8) { i ->
+                        val color = if (i % 2 == 0) "#39775B" else "#679B7C"
+                        tree(88f, 314f + 86f * i, if (i % 2 == 0) 1.33f else 0.86f, color)
+                        tree(936f, 344f + 86f * i, if (i % 2 == 0) 0.86f else 1.33f, color)
+                        dot(110f, 380f + 86f * i, 4f, "#F5D795")
+                        dot(914f, 410f + 86f * i, 4f, "#F5D795")
+                    }
+                    tree(463f, 1160f, 1.03f, "#39775B")
+                    tree(553f, 1148f, 1.18f, "#679B7C")
+                }
+                "navidad_copos" -> {
+                    canvas.drawColor(Color.parseColor("#E6F5FA"))
+                    border("#9EC5D6", 30f, 3f, 38f)
+                    snow(512f, 85f, 35f, "#497D99")
+                    repeat(8) { i ->
+                        snow(100f, 307f + 98f * i, if (i % 2 == 0) 28f else 18f, "#79ADC2")
+                        snow(924f, 358f + 98f * i, if (i % 2 == 0) 18f else 28f, "#79ADC2")
+                    }
+                    snow(512f, 1204f, 24f, "#497D99")
+                    dot(449f, 1204f, 5f, "#79ADC2"); dot(575f, 1204f, 5f, "#79ADC2")
+                }
+                else -> {
+                    canvas.drawColor(Color.parseColor("#FFF2D9"))
+                    border("#B63A4F", 34f, 5f, 40f)
+                    border("#4F784E", 53f, 2f, 29f)
+                    repeat(13) { i ->
+                        val y = 296f + 60f * i
+                        line(69f, y + 20f, 131f, y - 15f, if (i % 2 == 0) "#CB5964" else "#548159", 12f)
+                        line(893f, y - 15f, 955f, y + 20f, if (i % 2 == 0) "#548159" else "#CB5964", 12f)
+                    }
+                    star(512f, 93f, 23f, "#B63A4F")
+                    dot(480f, 1201f, 8f, "#CB5964"); dot(512f, 1201f, 8f, "#548159"); dot(544f, 1201f, 8f, "#CB5964")
+                }
+            }
+        } finally {
+            canvas.restoreToCount(saved)
+        }
+    }
+
     val AVAILABLE_TEMPLATES = listOf(
+        christmasTemplate("navidad_noche", "Noche estrellada", "#E7BE71", "#0C1B36", "NOCHE DE NAVIDAD", "Escanea y abre tu saludo", true, "#FFF2D6"),
+        christmasTemplate("navidad_regalo", "Regalo carmesí", "#F5D795", "#811F36", "UN REGALO PARA TI", "Escanea para descubrirlo", true, "#FFF3D2"),
+        christmasTemplate("navidad_pino", "Bosque de pinos", "#91BCA4", "#0D342A", "FELIZ NAVIDAD", "Escanea para ver mi mensaje", true, "#E6F3E2"),
+        christmasTemplate("navidad_copos", "Copos de cristal", "#497D99", "#E6F5FA", "FIESTA DE INVIERNO", "Escanea para abrir la invitación", ink = "#1D4057"),
+        christmasTemplate("navidad_dulce", "Dulce Navidad", "#B63A4F", "#FFF2D9", "DULCE NAVIDAD", "Escanea para ver la sorpresa", ink = "#572832"),
         TemplateItemDef(
             id = "bento_studio",
             name = "Estudio Bento",
@@ -348,6 +500,8 @@ object TemplateRenderer {
             val destRect = RectF(dx, dy, dx + drawnW, dy + drawnH)
             val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             canvas.drawBitmap(srcBmp, null, destRect, bmpPaint)
+        } else if (custom.templateDef.category == "Navidad" && custom.templateDef.background.type == "artwork") {
+            drawChristmasBackground(canvas, custom.templateDef.id, scaleX, scaleY)
         } else if (custom.templateDef.background.type == "artwork") {
             TemplateArtwork.drawTemplateBackground(
                 canvas = canvas,

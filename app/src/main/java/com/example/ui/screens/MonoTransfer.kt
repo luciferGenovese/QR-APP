@@ -17,8 +17,8 @@ import java.util.BitSet
 import java.util.UUID
 import java.util.zip.CRC32
 
-private const val CHUNK_SIZE = 450
-private const val PREFIX = "QRF1"
+private const val CHUNK_SIZE = 200
+internal const val MONO_TRANSFER_PREFIX = "QRF2"
 
 data class MonoTransferInfo(
     val id: String,
@@ -75,7 +75,7 @@ class MonoTransferSender private constructor(val info: MonoTransferInfo, private
     }
 
     fun metadataPacket(): String =
-        "$PREFIX:M:${info.id}:${info.size}:${info.totalChunks}:${info.sha256}:${encodeText(info.name)}:${encodeText(info.mimeType)}"
+        "$MONO_TRANSFER_PREFIX:M:${info.id}:${info.size}:${info.totalChunks}:${info.sha256}:${encodeText(info.name)}:${encodeText(info.mimeType)}"
 
     fun dataPacket(index: Int): String {
         require(index in 0 until info.totalChunks)
@@ -86,7 +86,7 @@ class MonoTransferSender private constructor(val info: MonoTransferInfo, private
             input.readFully(bytes)
         }
         val crc = CRC32().apply { update(bytes) }.value.toString(16)
-        return "$PREFIX:D:${info.id}:$index:$crc:${Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)}"
+        return "$MONO_TRANSFER_PREFIX:D:${info.id}:$index:$crc:${Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)}"
     }
 
     override fun close() { file.delete() }
@@ -102,7 +102,7 @@ class MonoTransferReceiver(private val context: Context) : AutoCloseable {
 
     fun accept(raw: String): Boolean {
         val parts = raw.split(':')
-        if (parts.size < 2 || parts[0] != PREFIX) return false
+        if (parts.size < 2 || parts[0] != MONO_TRANSFER_PREFIX) return false
         try {
             if (parts[1] == "M" && parts.size == 8) {
                 val id = parts[2]

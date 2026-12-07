@@ -43,6 +43,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import android.content.Intent
 import android.net.Uri
+import android.net.wifi.WifiNetworkSuggestion
+import android.os.Build
+import android.provider.ContactsContract
+import android.provider.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -76,7 +80,14 @@ import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import java.net.URI
+import java.util.Locale
 import java.util.concurrent.Executors
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.Result
+import com.google.zxing.client.result.AddressBookParsedResult
+import com.google.zxing.client.result.ResultParser
+import com.google.zxing.client.result.WifiParsedResult
 
 @OptIn(ExperimentalPermissionsApi::class)
 @Composable
@@ -94,7 +105,8 @@ fun ScanScreen(
     val scanVibration by viewModel.scanVibration.collectAsState()
     val soundPreset by viewModel.soundPreset.collectAsState()
     val autoCopyClipboard by viewModel.autoCopyClipboard.collectAsState()
-    val autoOpenLinks by viewModel.autoOpenLinks.collectAsState()
+    val spanish = context.resources.configuration.locales[0].language == "es"
+    fun scanText(es: String, en: String) = if (spanish) es else en
     
     androidx.compose.runtime.DisposableEffect(scanKeepScreenOn) {
         val activity = context as? android.app.Activity
@@ -180,11 +192,11 @@ fun ScanScreen(
                             }
                             Toast.makeText(context, "¡Código leído de la galería!", Toast.LENGTH_SHORT).show()
                         } else {
-                            Toast.makeText(context, "No se detectó ningún código en la imagen", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, scanText("No se encontró un código. Recorta la imagen alrededor del QR e inténtalo de nuevo.", "No code found. Crop the image around the QR code and try again."), Toast.LENGTH_LONG).show()
                         }
                     }
                     .addOnFailureListener {
-                        Toast.makeText(context, "Error al procesar imagen: ${it.localizedMessage}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, scanText("No se pudo procesar la foto. Prueba con una captura o con otra imagen.", "Could not process the photo. Try a screenshot or a different image."), Toast.LENGTH_LONG).show()
                     }
                     .addOnCompleteListener {
                         try {
@@ -193,8 +205,8 @@ fun ScanScreen(
                         }
                     }
             } catch (e: Exception) {
-                e.printStackTrace()
-                Toast.makeText(context, "Error al cargar la imagen: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                Log.w("ScanScreen", "Unable to load gallery image: ${e.javaClass.simpleName}")
+                Toast.makeText(context, scanText("No se pudo abrir la imagen. Elige otra foto de la galería.", "Could not open the image. Choose another photo from your gallery."), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -321,22 +333,6 @@ fun ScanScreen(
                                 Toast.makeText(context, "Copiado al portapapeles", Toast.LENGTH_SHORT).show()
                             }
                             
-                            // Apply Auto-open links Setting
-                            if (autoOpenLinks) {
-                                if (android.util.Patterns.WEB_URL.matcher(value).matches() || value.startsWith("http://") || value.startsWith("https://")) {
-                                    try {
-                                        var urlToOpen = value
-                                        if (!urlToOpen.startsWith("http://") && !urlToOpen.startsWith("https://")) {
-                                            urlToOpen = "http://$urlToOpen"
-                                        }
-                                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(urlToOpen))
-                                        context.startActivity(intent)
-                                    } catch (e: Exception) {
-                                        // Ignore
-                                    }
-                                }
-                            }
-
                             val mappedFormat = when (format) {
                                 "256" -> "QR_CODE"
                                 "2" -> "CODE_128"
@@ -526,6 +522,22 @@ fun ScanScreen(
             }
         }
 
+        if (cameraPermissionState.status.isGranted && scannedValue == null && !receivingAnimatedQr) {
+            Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 24.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(
+                    scanText("Centra el código. Si es pequeño, acércate; si hay poca luz, usa la linterna.",
+                        "Center the code. Move closer if it is small, or use the flashlight in low light."),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+
         // Floating overlay confirmation panel
         scannedValue?.let { value ->
             Card(
@@ -551,13 +563,21 @@ fun ScanScreen(
                     val isFile = value.startsWith("FILE_RECONSTRUCTED|")
                     val isSecret = com.example.utils.SecretQrHelper.isSecretQr(value)
                     val isProduct = com.example.utils.ProductLookupHelper.is1DProductBarcode(scannedFormat ?: "")
-                    val isWifi = value.startsWith("WIFI:")
+                    val isWifi = value.startsWith("WIFI:", ignoreCase = true)
+                    val webUrl = remember(value) { readableScanUrl(value) }
+                    val contact = remember(value) {
+                        if (value.startsWith("BEGIN:VCARD", ignoreCase = true) || value.startsWith("MECARD:", ignoreCase = true)) {
+                            parseScanResult(value) as? AddressBookParsedResult
+                        } else null
+                    }
 
                     val displayValue = if (isSecret) {
                         "🔐 Mensaje Cifrado con Seguridad AES-256 (Se requiere PIN para desencriptar)"
                     } else if (isFile) {
                         val parts = value.split("|", limit = 3)
                         "Archivo recibido: ${if (parts.size >= 2) parts[1] else "Desconocido"}"
+                    } else if (isWifi) {
+                        scanText("Credenciales de red Wi-Fi", "Wi-Fi network credentials")
                     } else {
                         value
                     }
@@ -728,12 +748,12 @@ fun ScanScreen(
                                                     Spacer(Modifier.width(4.dp))
                                                     Text("Copiar")
                                                 }
-                                                val isDecryptedUrl = decrypted.startsWith("http://") || decrypted.startsWith("https://")
-                                                if (isDecryptedUrl) {
+                                                val decryptedUrl = readableScanUrl(decrypted)
+                                                if (decryptedUrl != null) {
                                                     Button(
                                                         onClick = {
                                                             try {
-                                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(decrypted))
+                                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(decryptedUrl.toASCIIString()))
                                                                 context.startActivity(intent)
                                                             } catch (e: Exception) {
                                                                 Toast.makeText(context, "No se pudo abrir el enlace", Toast.LENGTH_SHORT).show()
@@ -819,7 +839,8 @@ fun ScanScreen(
 
                     if (isWifi) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        val (ssid, password) = remember(value) { parseWifiSsidAndPassword(value) }
+                        val (ssid, password) = remember(value) { parseWifiSsidAndPassword("WIFI:" + value.substring(5)) }
+                        val wifi = remember(value) { parseScanResult("WIFI:" + value.substring(5)) as? WifiParsedResult }
                         Card(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.secondaryContainer
@@ -834,11 +855,17 @@ fun ScanScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
+                                if (ssid.isNotBlank()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Button(onClick = {
+                                        if (!openScannedWifi(context, ssid, password, wifi)) {
+                                            Toast.makeText(context, scanText("No se pudieron abrir los ajustes Wi-Fi", "Could not open Wi-Fi settings"), Toast.LENGTH_SHORT).show()
+                                        }
+                                    }, modifier = Modifier.fillMaxWidth()) {
+                                        Text(scanText("Conectar a esta red", "Connect to this network"))
+                                    }
+                                }
                                 if (password.isNotBlank()) {
-                                    Text(
-                                        "🔑 Contraseña: $password",
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                                    )
                                     Spacer(Modifier.height(8.dp))
                                     Button(
                                         onClick = {
@@ -901,26 +928,38 @@ fun ScanScreen(
                         ) {
                             Text("Guardar Archivo")
                         }
-                    } else if (android.util.Patterns.WEB_URL.matcher(value).matches() || value.startsWith("http://") || value.startsWith("https://")) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        OutlinedButton(
-                            onClick = {
-                                try {
-                                    var urlToOpen = value
-                                    if (!urlToOpen.startsWith("http://") && !urlToOpen.startsWith("https://")) {
-                                        urlToOpen = "http://$urlToOpen"
-                                    }
-                                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(urlToOpen))
-                                    context.startActivity(intent)
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, context.getString(R.string.toast_cannot_open_link), Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.outlinedButtonColors(),
-                            border = ButtonDefaults.outlinedButtonBorder(enabled = true)
-                        ) {
+                    } else if (webUrl != null) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            scanText("Destino: ", "Destination: ") + webUrl.host,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedButton(onClick = {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(webUrl.toASCIIString())))
+                            } catch (_: Exception) {
+                                Toast.makeText(context, context.getString(R.string.toast_cannot_open_link), Toast.LENGTH_SHORT).show()
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.btn_open))
+                        }
+                    } else if (contact != null) {
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = {
+                            val intent = Intent(Intent.ACTION_INSERT).apply {
+                                type = ContactsContract.Contacts.CONTENT_TYPE
+                                contact.names?.firstOrNull()?.let { putExtra(ContactsContract.Intents.Insert.NAME, it) }
+                                contact.phoneNumbers?.firstOrNull()?.let { putExtra(ContactsContract.Intents.Insert.PHONE, it) }
+                                contact.emails?.firstOrNull()?.let { putExtra(ContactsContract.Intents.Insert.EMAIL, it) }
+                            }
+                            try {
+                                context.startActivity(intent)
+                            } catch (_: Exception) {
+                                Toast.makeText(context, scanText("No se pudo abrir la app de contactos", "Could not open the contacts app"), Toast.LENGTH_SHORT).show()
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(scanText("Guardar contacto", "Save contact"))
                         }
                     }
 
@@ -1159,4 +1198,42 @@ internal fun parseWifiSsidAndPassword(raw: String): Pair<String, String> {
         }
     }
     return ssid to password
+}
+
+// Restrict dispatch to unambiguous HTTP(S) destinations. Never follow a scanned link automatically.
+internal fun readableScanUrl(raw: String): URI? {
+    val text = raw.trim()
+    val hasHttp = text.startsWith("https://", ignoreCase = true) || text.startsWith("http://", ignoreCase = true)
+    val candidate = if (hasHttp) text else {
+        if (!Regex("^[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+(?:[/?#].*)?$").matches(text)) return null
+        "https://$text"
+    }
+    val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
+    if (uri.host.isNullOrBlank() || uri.rawUserInfo != null) return null
+    return uri
+}
+
+private fun parseScanResult(value: String) = runCatching {
+    ResultParser.parseResult(Result(value, null, null, BarcodeFormat.QR_CODE))
+}.getOrNull()
+
+private fun openScannedWifi(context: Context, ssid: String, password: String, wifi: WifiParsedResult?): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && wifi != null) {
+        val suggestion = runCatching {
+            val builder = WifiNetworkSuggestion.Builder().setSsid(ssid).setIsHiddenSsid(wifi.isHidden)
+            when (wifi.networkEncryption.uppercase(Locale.ROOT)) {
+                "WPA", "WPA2" -> builder.setWpa2Passphrase(password)
+                "SAE", "WPA3" -> builder.setWpa3Passphrase(password)
+                "NOPASS", "" -> Unit
+                else -> return@runCatching null
+            }
+            builder.build()
+        }.getOrNull()
+        if (suggestion != null && runCatching {
+                context.startActivity(Intent(Settings.ACTION_WIFI_ADD_NETWORKS).putParcelableArrayListExtra(
+                    Settings.EXTRA_WIFI_NETWORK_LIST, arrayListOf(suggestion)
+                ))
+            }.isSuccess) return true
+    }
+    return runCatching { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }.isSuccess
 }
