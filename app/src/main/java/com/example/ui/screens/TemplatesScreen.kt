@@ -58,6 +58,14 @@ import com.google.accompanist.permissions.rememberPermissionState
 import java.io.File
 import java.io.FileOutputStream
 
+internal const val TEMPLATES_GALLERY_REQUEST = "open_gallery"
+
+internal fun templateWifiContent(ssid: String, password: String): String {
+    if (ssid.isBlank()) return ""
+    val security = if (password.isEmpty()) "nopass" else "WPA"
+    return "WIFI:S:${escapeWifiField(ssid)};T:$security;P:${escapeWifiField(password)};;"
+}
+
 enum class TextTarget(val title: String, val subtitle: String) {
     HEADER_ACCENT("Texto Superior / Marca", "Marca, empresa o cabecera superior"),
     MAIN_TITLE("Título Principal", "Texto principal destacado (ej: ESCANÉAME, MENÚ, WIFI)"),
@@ -70,14 +78,20 @@ enum class TextTarget(val title: String, val subtitle: String) {
 @Composable
 fun TemplatesScreen(
     viewModel: MainViewModel? = null,
-    onApplyTemplateDirect: ((Int) -> Unit)? = null
+    onApplyTemplateDirect: ((Int) -> Unit)? = null,
+    featuredTemplateId: String? = null,
+    onFeaturedTemplateOpened: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var selectedTemplateDef by remember { mutableStateOf<TemplateItemDef?>(null) }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
 
     // Editor state
-    var qrContent by remember { mutableStateOf("https://google.com") }
+    var rawQrContent by remember { mutableStateOf("") }
+    var wifiSsid by remember { mutableStateOf("") }
+    var wifiPassword by remember { mutableStateOf("") }
+    val isWifiTemplate = selectedTemplateDef?.id == "gallery_wifi"
+    val qrContent = if (isWifiTemplate) templateWifiContent(wifiSsid, wifiPassword) else rawQrContent
     var titleText by remember { mutableStateOf("ESCANÉAME") }
     var headerAccentText by remember { mutableStateOf("") }
     var footerAccentText by remember { mutableStateOf("") }
@@ -112,7 +126,8 @@ fun TemplatesScreen(
     var pendingBitmapFormat by remember { mutableStateOf<Bitmap.CompressFormat?>(null) }
 
     // Live Rendered Bitmap
-    var liveRenderedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var renderedPreview by remember { mutableStateOf<Pair<String, Bitmap>?>(null) }
+    val liveRenderedBitmap = renderedPreview?.takeIf { it.first == qrContent }?.second
 
     // Hybrid Custom Frame Upload (Premium Feature)
     val activity = context as? android.app.Activity
@@ -196,8 +211,9 @@ fun TemplatesScreen(
         qrScale, qrOffsetY, qrBodyShape, qrForegroundColor, qrBackgroundColor,
         qrLogoBitmap, removeLogo, customFrameBitmap, removeCustomFrame
     ) {
-        val currentDef = selectedTemplateDef ?: TemplateRenderer.AVAILABLE_TEMPLATES.first()
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val currentDef = selectedTemplateDef ?: return@LaunchedEffect
+        if (qrContent.isBlank()) return@LaunchedEffect
+        val rendered = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val customization = TemplateCustomization(
                 templateDef = currentDef,
                 qrContent = qrContent,
@@ -223,9 +239,9 @@ fun TemplatesScreen(
                 qrScale = qrScale,
                 qrOffsetY = qrOffsetY
             )
-            val rendered = TemplateRenderer.renderTemplateBitmap(context, customization, 768, 960)
-            liveRenderedBitmap = rendered
+            TemplateRenderer.renderTemplateBitmap(context, customization, 768, 960)
         }
+        renderedPreview = qrContent to rendered
     }
 
     LaunchedEffect(storagePermissionState.status) {
@@ -292,6 +308,48 @@ fun TemplatesScreen(
         )
     }
 
+    fun openTemplate(template: TemplateItemDef) {
+        renderedPreview = null
+        rawQrContent = ""
+        wifiSsid = ""
+        wifiPassword = ""
+        qrLogoBitmap = null
+        removeLogo = false
+        selectedTemplateDef = template
+        titleText = template.defaultText
+        headerAccentText = template.defaultHeaderAccent ?: ""
+        footerAccentText = template.defaultFooterAccent ?: ""
+        subtext = template.defaultSubtext
+        selectedTextColor = template.defaultTextColor
+        selectedSubtextColor = template.defaultSubtextColor
+        qrForegroundColor = Color.BLACK
+        qrBackgroundColor = Color.WHITE
+        textSizeSp = 24f
+        subtextSizeSp = 13f
+        textOffsetY = 0f
+        textOffsetX = 0f
+        qrScale = 1.0f
+        qrOffsetY = 0f
+        qrBodyShape = BodyShape.SQUARE
+        textAlign = Paint.Align.CENTER
+        isBold = true
+        isUppercase = true
+        showSubtext = template.defaultSubtext.isNotBlank()
+    }
+
+    LaunchedEffect(featuredTemplateId) {
+        if (featuredTemplateId != null) {
+            if (featuredTemplateId == TEMPLATES_GALLERY_REQUEST) {
+                selectedTemplateDef = null
+                selectedCategory = null
+            } else {
+                TemplateRenderer.FEATURED_TEMPLATES.firstOrNull { it.id == featuredTemplateId }
+                    ?.let { openTemplate(it) }
+            }
+            onFeaturedTemplateOpened()
+        }
+    }
+
     if (selectedTemplateDef == null) {
         // --- 1. TEMPLATE GALLERY VIEW ---
         Column(
@@ -339,9 +397,9 @@ fun TemplatesScreen(
                 }
             }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(144.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                columns = GridCells.Adaptive(96.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
@@ -351,28 +409,7 @@ fun TemplatesScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable {
-                                selectedTemplateDef = template
-                                titleText = template.defaultText
-                                headerAccentText = template.defaultHeaderAccent ?: ""
-                                footerAccentText = template.defaultFooterAccent ?: ""
-                                subtext = template.defaultSubtext
-                                selectedTextColor = template.defaultTextColor
-                                selectedSubtextColor = template.defaultSubtextColor
-                                qrForegroundColor = Color.BLACK
-                                qrBackgroundColor = Color.WHITE
-                                textSizeSp = 24f
-                                subtextSizeSp = 13f
-                                textOffsetY = 0f
-                                textOffsetX = 0f
-                                qrScale = 1.0f
-                                qrOffsetY = 0f
-                                qrBodyShape = BodyShape.SQUARE
-                                textAlign = Paint.Align.CENTER
-                                isBold = true
-                                isUppercase = true
-                                showSubtext = template.defaultSubtext.isNotBlank()
-                            },
+                            .clickable { openTemplate(template) },
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surface
@@ -392,37 +429,14 @@ fun TemplatesScreen(
                                     .aspectRatio(0.8f)
                             )
 
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(
-                                        text = template.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontSize = 16.sp,
-                                        lineHeight = 22.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 2,
-                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = template.category,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Icon(
-                                    Icons.Default.Edit,
-                                    contentDescription = "Editar",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            Text(
+                                text = template.name,
+                                modifier = Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -509,6 +523,8 @@ fun TemplatesScreen(
                                     .clip(RoundedCornerShape(14.dp)),
                                 contentScale = ContentScale.Fit
                             )
+                        } else if (qrContent.isBlank()) {
+                            TemplateThumbnail(template, Modifier.fillMaxSize())
                         } else {
                             Box(
                                 modifier = Modifier
@@ -554,14 +570,33 @@ fun TemplatesScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                OutlinedTextField(
-                    value = qrContent,
-                    onValueChange = { qrContent = it },
-                    label = { Text("Contenido del QR") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) }
-                )
+                if (isWifiTemplate) {
+                    OutlinedTextField(
+                        value = wifiSsid,
+                        onValueChange = { wifiSsid = it },
+                        label = { Text(stringResource(R.string.label_ssid)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = wifiPassword,
+                        onValueChange = { wifiPassword = it },
+                        label = { Text(stringResource(R.string.label_password)) },
+                        supportingText = { Text(stringResource(R.string.template_wifi_password_hint)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = rawQrContent,
+                        onValueChange = { rawQrContent = it },
+                        label = { Text(stringResource(R.string.template_payload)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = { Icon(Icons.Default.Link, contentDescription = null) }
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -984,6 +1019,7 @@ fun TemplatesScreen(
                                     }
                                 }
                             },
+                            enabled = liveRenderedBitmap != null,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1003,6 +1039,7 @@ fun TemplatesScreen(
                                     }
                                 }
                             },
+                            enabled = liveRenderedBitmap != null,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1022,6 +1059,7 @@ fun TemplatesScreen(
                                     exportTemplatePdf(context, currentBmp, template.name, titleText, qrContent)
                                 }
                             },
+                            enabled = liveRenderedBitmap != null,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1036,6 +1074,7 @@ fun TemplatesScreen(
                                     shareTemplateBitmap(context, currentBmp)
                                 }
                             },
+                            enabled = liveRenderedBitmap != null,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -2143,10 +2182,10 @@ fun TemplateThumbnail(
     var previewBitmap by remember(template) { mutableStateOf<Bitmap?>(null) }
 
     LaunchedEffect(template) {
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        previewBitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             val customization = TemplateCustomization(
                 templateDef = template,
-                qrContent = "https://google.com",
+                qrContent = "https://example.com",
                 titleText = template.defaultText,
                 textSizeSp = 24f,
                 textAlign = Paint.Align.CENTER,
@@ -2157,8 +2196,7 @@ fun TemplateThumbnail(
                 qrForegroundColor = Color.BLACK,
                 qrBackgroundColor = Color.WHITE
             )
-            val bmp = TemplateRenderer.renderTemplateBitmap(context, customization, 512, 640)
-            previewBitmap = bmp
+            TemplateRenderer.renderTemplateBitmap(context, customization, 256, 320)
         }
     }
 

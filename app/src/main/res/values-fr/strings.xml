@@ -377,4 +377,7 @@
     <string name="exp_stickers">Génère un document PDF au format A4 prêt à imprimer avec 12 étiquettes autocollantes.</string>
     <string name="exp_watermark">Incruste un texte visuel sur le code pour le protéger des captures tout en le gardant fonctionnel.</string>
     <string name="exp_animated">Transférez un fichier vers un autre appareil sans internet. Le destinataire doit scanner avec cette app.</string>
+    <string name="template_view_all">Tout afficher</string>
+    <string name="template_payload">Lien ou texte du QR</string>
+    <string name="template_wifi_password_hint">Laissez vide uniquement si le réseau est ouvert.</string>
 </resources>

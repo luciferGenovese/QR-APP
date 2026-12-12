@@ -104,7 +104,8 @@ object CodeGenerator {
         errorCorrectionLevel: ErrorCorrectionLevel = ErrorCorrectionLevel.H,
         logoSizeRatio: Float = 0.22f,
         logoBadgeShape: LogoBadgeShape = LogoBadgeShape.ROUNDED_SQUARE,
-        customEmoji: String = "😀"
+        customEmoji: String = "😀",
+        qrQuietZoneModules: Int = 2
     ): Bitmap {
         if (content.isBlank()) throw IllegalArgumentException("Content cannot be blank")
         
@@ -113,7 +114,7 @@ object CodeGenerator {
         if (format == BarcodeFormat.QR_CODE) {
             hints[EncodeHintType.ERROR_CORRECTION] = if (isAnimQr) ErrorCorrectionLevel.M else errorCorrectionLevel
         }
-        hints[EncodeHintType.MARGIN] = if (isAnimQr) 1 else 2
+        hints[EncodeHintType.MARGIN] = if (isAnimQr) 1 else if (format == BarcodeFormat.QR_CODE) qrQuietZoneModules else 2
 
         val is1DBarcode = format in listOf(
             BarcodeFormat.EAN_8, BarcodeFormat.EAN_13, BarcodeFormat.UPC_E, 
@@ -470,12 +471,13 @@ object CodeGenerator {
         errorCorrectionLevel: ErrorCorrectionLevel = ErrorCorrectionLevel.H,
         logoSizeRatio: Float = 0.22f,
         logoBadgeShape: LogoBadgeShape = LogoBadgeShape.ROUNDED_SQUARE,
-        customEmoji: String = "😀"
+        customEmoji: String = "😀",
+        qrQuietZoneModules: Int = 2
     ): Bitmap? {
         return try {
             generateBitmapOrThrow(
                 content, format, width, height, foregroundColor, backgroundColor, bodyShape, logoBitmap,
-                errorCorrectionLevel, logoSizeRatio, logoBadgeShape, customEmoji
+                errorCorrectionLevel, logoSizeRatio, logoBadgeShape, customEmoji, qrQuietZoneModules
             )
         } catch (e: Exception) {
             null

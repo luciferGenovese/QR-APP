@@ -378,4 +378,7 @@
     <string name="duration_one_year">1 year</string>
     <string name="option_whatsapp">WhatsApp</string>
     <string name="title_qr_whatsapp">WhatsApp</string>
+    <string name="template_view_all">View all</string>
+    <string name="template_payload">QR link or text</string>
+    <string name="template_wifi_password_hint">Leave blank only for an open network.</string>
 </resources>

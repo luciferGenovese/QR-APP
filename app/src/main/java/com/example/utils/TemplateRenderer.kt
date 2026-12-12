@@ -261,7 +261,98 @@ object TemplateRenderer {
         }
     }
 
-    val AVAILABLE_TEMPLATES = listOf(
+    // Original frames for static QR codes; the editor keeps the matrix black on white by default.
+    private fun galleryTemplate(
+        id: String, name: String, category: String, accent: String,
+        surface: String, ink: String, title: String, subtitle: String
+    ) = TemplateItemDef(
+        id = "gallery_$id",
+        name = name,
+        category = category,
+        vectorResId = R.drawable.template_frame_minimal,
+        primaryColor = Color.parseColor(accent),
+        cardColor = Color.parseColor(surface),
+        defaultText = title,
+        defaultSubtext = subtitle,
+        defaultTextColor = Color.parseColor(ink),
+        defaultSubtextColor = Color.parseColor(ink),
+        qrArea = TemplateQrArea(x = 152f, y = 270f, width = 720f, height = 720f, radius = 26f),
+        elements = standardElements(title, subtitle, headerY = 110f, titleY = 205f, subtextY = 1118f)
+    )
+
+    val FEATURED_TEMPLATES = listOf(
+        galleryTemplate("instagram", "Instagram", "Redes sociales", "#D04496", "#702B82", "#FFFFFF",
+            "SÍGUEME", "Encuéntrame en Instagram"),
+        galleryTemplate("wifi", "Wi-Fi", "Wi-Fi", "#43D8CB", "#102530", "#FFFFFF",
+            "ZONA WI-FI", "Escanea para conectarte"),
+        galleryTemplate("scan", "Escanéame", "Minimalistas", "#161616", "#F7F5EE", "#161616",
+            "ESCANÉAME", "Abre la cámara de tu teléfono"),
+        galleryTemplate("facebook", "Facebook", "Redes sociales", "#76ADFF", "#1C44A2", "#FFFFFF",
+            "SÍGUENOS", "Encuéntranos en Facebook"),
+        galleryTemplate("coupon", "Cupón", "Negocios", "#D6324B", "#FFF2E3", "#7E2331",
+            "CUPÓN", "Escanea para ver la oferta"),
+        galleryTemplate("reviews", "Reseñas", "Negocios", "#F2BB35", "#162758", "#FFFFFF",
+            "DANOS TU OPINIÓN", "Escanea para dejar una reseña")
+    )
+
+    private fun drawGalleryBackground(canvas: Canvas, def: TemplateItemDef, sx: Float, sy: Float) {
+        val saved = canvas.save()
+        canvas.scale(sx, sy)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        try {
+            canvas.drawColor(def.cardColor)
+            if (def.id == "gallery_instagram") {
+                paint.shader = LinearGradient(
+                    0f, 1280f, 1024f, 0f,
+                    intArrayOf(Color.parseColor("#983B1C"), Color.parseColor("#A42170"), def.cardColor),
+                    null, Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, 1024f, 1280f, paint)
+                paint.shader = null
+            }
+            paint.color = def.primaryColor
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 8f
+            canvas.drawRoundRect(42f, 42f, 982f, 1238f, 50f, 50f, paint)
+            paint.style = Paint.Style.FILL
+            when (def.id) {
+                "gallery_coupon" -> {
+                    for (x in 104..920 step 34) {
+                        canvas.drawCircle(x.toFloat(), 1036f, 4f, paint)
+                    }
+                    canvas.drawCircle(42f, 1036f, 20f, paint)
+                    canvas.drawCircle(982f, 1036f, 20f, paint)
+                }
+                "gallery_reviews" -> {
+                    for (x in 400..624 step 56) {
+                        val star = Path()
+                        for (i in 0 until 10) {
+                            val angle = (-Math.PI / 2) + i * Math.PI / 5
+                            val r = if (i % 2 == 0) 23f else 10f
+                            val px = x + r * kotlin.math.cos(angle).toFloat()
+                            val py = 1180f + r * kotlin.math.sin(angle).toFloat()
+                            if (i == 0) star.moveTo(px, py) else star.lineTo(px, py)
+                        }
+                        star.close()
+                        canvas.drawPath(star, paint)
+                    }
+                }
+                "gallery_wifi" -> {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 10f
+                    paint.strokeCap = Paint.Cap.ROUND
+                    canvas.drawArc(474f, 67f, 550f, 143f, 225f, 90f, false, paint)
+                    canvas.drawArc(487f, 80f, 537f, 130f, 225f, 90f, false, paint)
+                    paint.style = Paint.Style.FILL
+                    canvas.drawCircle(512f, 105f, 6f, paint)
+                }
+            }
+        } finally {
+            canvas.restoreToCount(saved)
+        }
+    }
+
+    val AVAILABLE_TEMPLATES = FEATURED_TEMPLATES + listOf(
         christmasTemplate("navidad_noche", "Noche estrellada", "#E7BE71", "#0C1B36", "NOCHE DE NAVIDAD", "Escanea y abre tu saludo", true, "#FFF2D6"),
         christmasTemplate("navidad_regalo", "Regalo carmesí", "#F5D795", "#811F36", "UN REGALO PARA TI", "Escanea para descubrirlo", true, "#FFF3D2"),
         christmasTemplate("navidad_pino", "Bosque de pinos", "#91BCA4", "#0D342A", "FELIZ NAVIDAD", "Escanea para ver mi mensaje", true, "#E6F3E2"),
@@ -500,6 +591,8 @@ object TemplateRenderer {
             val destRect = RectF(dx, dy, dx + drawnW, dy + drawnH)
             val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             canvas.drawBitmap(srcBmp, null, destRect, bmpPaint)
+        } else if (custom.templateDef.id.startsWith("gallery_")) {
+            drawGalleryBackground(canvas, custom.templateDef, scaleX, scaleY)
         } else if (custom.templateDef.category == "Navidad" && custom.templateDef.background.type == "artwork") {
             drawChristmasBackground(canvas, custom.templateDef.id, scaleX, scaleY)
         } else if (custom.templateDef.background.type == "artwork") {
@@ -558,7 +651,8 @@ object TemplateRenderer {
                 backgroundColor = custom.qrBackgroundColor,
                 bodyShape = custom.qrBodyShape,
                 logoBitmap = custom.logoBitmap,
-                logoSizeRatio = custom.logoSizeMultiplier
+                logoSizeRatio = custom.logoSizeMultiplier,
+                qrQuietZoneModules = if (custom.templateDef.id.startsWith("gallery_")) 4 else 2
             )
         } catch (e: Exception) {
             null

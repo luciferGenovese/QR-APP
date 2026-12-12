@@ -362,4 +362,7 @@
     <string name="duration_years">%1$d años</string>
     <string name="duration_one_month">1 mes</string>
     <string name="duration_one_year">1 año</string>
+    <string name="template_view_all">Ver todas</string>
+    <string name="template_payload">Enlace o texto del QR</string>
+    <string name="template_wifi_password_hint">Déjala en blanco solo si la red es abierta.</string>
 </resources>

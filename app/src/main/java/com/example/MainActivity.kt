@@ -41,6 +41,7 @@ import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.ScanScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TEMPLATES_GALLERY_REQUEST
 import com.example.ui.screens.TemplatesScreen
 import androidx.compose.material.icons.filled.Style
 import com.example.ui.theme.MyApplicationTheme
@@ -102,6 +103,7 @@ fun MainApp(viewModel: MainViewModel) {
     
     val pagerState = rememberPagerState(pageCount = { 4 })
     val coroutineScope = rememberCoroutineScope()
+    var featuredTemplateId by remember { mutableStateOf<String?>(null) }
     
     val isMainTabs = currentRoute == "main_tabs"
     Scaffold(
@@ -203,12 +205,20 @@ fun MainApp(viewModel: MainViewModel) {
                             onNavigateToTransfer = {
                                 navController.navigate("ultra_transfer")
                             },
+                            onOpenTemplates = { templateId ->
+                                featuredTemplateId = templateId ?: TEMPLATES_GALLERY_REQUEST
+                                coroutineScope.launch { pagerState.animateScrollToPage(1) }
+                            },
                             onEditCode = { code ->
                                 viewModel.setEditingCode(code)
                                 navController.navigate("edit_code")
                             }
                         )
-                        1 -> TemplatesScreen(viewModel = viewModel)
+                        1 -> TemplatesScreen(
+                            viewModel = viewModel,
+                            featuredTemplateId = featuredTemplateId,
+                            onFeaturedTemplateOpened = { featuredTemplateId = null }
+                        )
                         2 -> HistoryScreen(
                             viewModel = viewModel, 
                             onNavigateToCreate = { navController.navigate("create") },

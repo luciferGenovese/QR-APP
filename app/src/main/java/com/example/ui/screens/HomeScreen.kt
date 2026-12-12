@@ -31,9 +31,11 @@ fun HomeScreen(
     onNavigateToEditBarcode: () -> Unit,
     onNavigateToScan: () -> Unit,
     onNavigateToTransfer: () -> Unit,
-    onEditCode: ((CodeEntity) -> Unit)? = null
+    onEditCode: ((CodeEntity) -> Unit)? = null,
+    onOpenTemplates: ((String?) -> Unit)? = null
 ) {
     val codes by viewModel.history.collectAsState()
+    val openTemplates = onOpenTemplates
     var selectedFolder by remember { mutableStateOf<String?>(null) }
     var selectedListType by remember { mutableStateOf("QR") }
     var selectedCodeForView by remember { mutableStateOf<CodeEntity?>(null) }
@@ -109,6 +111,32 @@ fun HomeScreen(
                     Icon(Icons.Default.SwapHoriz, null, tint = MaterialTheme.colorScheme.primary)
                     Text(stringResource(R.string.home_transfer_file), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (openTemplates != null) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            stringResource(R.string.nav_templates),
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { openTemplates(null) }) {
+                            Text(stringResource(R.string.template_view_all))
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        com.example.utils.TemplateRenderer.FEATURED_TEMPLATES.take(3).forEach { template ->
+                            Card(onClick = { openTemplates(template.id) }, modifier = Modifier.weight(1f)) {
+                                TemplateThumbnail(template, Modifier.fillMaxWidth().aspectRatio(0.8f))
+                            }
+                        }
+                    }
                 }
             }
         }

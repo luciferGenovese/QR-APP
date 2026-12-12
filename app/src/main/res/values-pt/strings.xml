@@ -377,4 +377,7 @@
     <string name="exp_stickers">Gera um documento PDF tamanho A4 pronto para imprimir com 12 etiquetas do seu código.</string>
     <string name="exp_watermark">Insere um texto visual sobre o código para protegê-lo contra capturas mantendo a leitura.</string>
     <string name="exp_animated">Transfira um arquivo para outro dispositivo sem internet. O receptor deve escanear com este app.</string>
+    <string name="template_view_all">Ver todos</string>
+    <string name="template_payload">Link ou texto do QR</string>
+    <string name="template_wifi_password_hint">Deixe em branco somente se a rede for aberta.</string>
 </resources>
